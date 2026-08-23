@@ -21,16 +21,21 @@ has been verified with a full decrypt round-trip.
 - **Overwrite protection**: refuses to clobber an existing `.enc` or plaintext
   target
 - **Single files too**: point it at a file instead of a folder
+- **Live progress**: animated bar with speed and ETA; the file currently being
+  processed is shown on its own line above the bar
 
 ## Install
 
 From a shared wheel (recommended for recipients):
 
 ```bash
-pipx install ./fenc-1.0.0-py3-none-any.whl
+pipx install ./fenc-<version>-py3-none-any.whl
 # or, without pipx:
-pip install --user ./fenc-1.0.0-py3-none-any.whl
+pip install --user ./fenc-<version>-py3-none-any.whl
 ```
+
+Wheels are built into `dist/` (see [Development](#development)); pick the
+newest one.
 
 From a git checkout / repository:
 
@@ -53,6 +58,13 @@ fenc encrypt <file-or-folder>
 fenc decrypt <file-or-folder>
 ```
 
+If the `fenc` command is not on your PATH, the tool can also be run as a
+module:
+
+```bash
+python -m fenc encrypt <file-or-folder>
+```
+
 Examples:
 
 ```bash
@@ -64,6 +76,14 @@ fenc decrypt secret.txt.enc     # back to secret.txt
 
 You will be prompted for a password (confirmed when encrypting). Nothing is
 ever written to disk or shell history.
+
+### Options
+
+| Flag               | Effect                                   |
+|--------------------|------------------------------------------|
+| `--no-progress`    | disable the animated progress display    |
+| `-q`, `--quiet`    | suppress all output                      |
+| `-V`, `--version`  | print the version                        |
 
 ### Exit codes
 
@@ -83,13 +103,50 @@ ever written to disk or shell history.
 
 ## Development
 
+Project layout:
+
+```
+fenc/
+├── crypto.py     # key derivation and encrypt/decrypt primitives
+├── progress.py   # terminal progress display
+├── cli.py        # argument parsing, prompts, main processing loop
+├── __init__.py   # public API re-exports
+└── __main__.py   # entry point for `python -m fenc`
+tests/
+├── test_units.py
+└── test_integration.py
+```
+
+Set up a virtual environment:
+
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e . pytest
+.venv/bin/pip install -e . pytest ruff mypy
+```
+
+Run the program from a checkout (editable install gives you the `fenc`
+command too):
+
+```bash
+.venv/bin/fenc encrypt ~/documents
+# or without the installed script:
+.venv/bin/python -m fenc encrypt ~/documents
+```
+
+Run the tests:
+
+```bash
 .venv/bin/pytest tests -v
 ```
 
-Rebuild distributables after changes:
+Lint and type-check:
+
+```bash
+.venv/bin/ruff check fenc/
+.venv/bin/mypy fenc
+```
+
+Rebuild distributables after changes (wheel + sdist land in `dist/`):
 
 ```bash
 .venv/bin/pip install build
