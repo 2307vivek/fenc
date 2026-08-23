@@ -18,6 +18,10 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
+from importlib.metadata import version
+
+__version__ = version("fenc")
+
 SALT_SIZE = 16
 KEY_SIZE = 32
 KEY_ITERATIONS = 600_000
@@ -213,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
             f"Encrypted files are stored with a '{ENC_SUFFIX}' suffix; "
             f"encrypt skips existing '{ENC_SUFFIX}' files and decrypt only processes them."
         ),
+    )
+    parser.add_argument(
+        "-V", "--version", action="version", version=f"%(prog)s {__version__}"
     )
     subparsers = parser.add_subparsers(dest="mode", required=True, metavar="{encrypt,decrypt}")
 
