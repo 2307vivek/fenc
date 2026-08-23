@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fenc"
-version = "1.0.2"
+version = "1.2.0"
 description = "Password-based encryption for single files or entire folders (Fernet + PBKDF2)."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,7 +25,7 @@ dependencies = [
 ]
 
 [project.scripts]
-fenc = "fenc:main"
+fenc = "fenc.cli:main"
 
 [tool.setuptools]
-py-modules = ["fenc"]
+packages = ["fenc"]
