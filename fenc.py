@@ -29,7 +29,11 @@ EXIT_ABORTED = 1
 EXIT_FAILURES = 3
 
 
-class WrongPassword(Exception):
+class ProcessingError(Exception):
+    """Base exception for expected file processing errors."""
+
+
+class WrongPassword(ProcessingError):
     pass
 
 
@@ -60,9 +64,15 @@ def encrypt_file(path: Path, password: bytes) -> Path:
     salt = os.urandom(SALT_SIZE)
     token = Fernet(derive_key(password, salt)).encrypt(plaintext)
     tmp = target.with_name(target.name + TMP_SUFFIX)
-    tmp.write_bytes(salt + token)
-    verify_roundtrip(tmp.read_bytes(), password, plaintext)
-    os.replace(tmp, target)
+    orig_mode = path.stat().st_mode & 0o777
+    try:
+        tmp.write_bytes(salt + token)
+        verify_roundtrip(tmp.read_bytes(), password, plaintext)
+        tmp.chmod(orig_mode)
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
     path.unlink()
     return target
 
@@ -83,8 +93,14 @@ def decrypt_file(path: Path, password: bytes) -> Path:
     except (InvalidToken, binascii.Error):
         raise WrongPassword("wrong password or corrupted file") from None
     tmp = target.with_name(target.name + TMP_SUFFIX)
-    tmp.write_bytes(plaintext)
-    os.replace(tmp, target)
+    orig_mode = path.stat().st_mode & 0o777
+    try:
+        tmp.write_bytes(plaintext)
+        tmp.chmod(orig_mode)
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
     path.unlink()
     return target
 
@@ -95,6 +111,8 @@ def collect_files(folder: Path, mode: str) -> tuple[list[Path], int]:
     ignored_enc = 0
     for path in sorted(folder.rglob("*")):
         if not path.is_file():
+            continue
+        if path.is_symlink():
             continue
         if path.suffix == ENC_SUFFIX:
             ignored_enc += 1 if mode == "encrypt" else 0
@@ -168,7 +186,11 @@ def run(mode: str, target: Path) -> int:
                 encrypt_file(path, password)
             else:
                 decrypt_file(path, password)
-        except Exception as exc:
+        except ProcessingError as exc:
+            failed += 1
+            failed_files.append(rel)
+            print(f"FAILED   {rel}: {exc}", file=sys.stderr)
+        except OSError as exc:
             failed += 1
             failed_files.append(rel)
             print(f"FAILED   {rel}: {exc}", file=sys.stderr)
