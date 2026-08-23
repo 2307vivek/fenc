@@ -49,7 +49,7 @@ def tree(tmp_path):
 
 @pytest.fixture
 def cli(monkeypatch):
-    def _cli(mode, target, password=PASSWORD, confirm=None, answer="y"):
+    def _cli(mode, target, password=PASSWORD, confirm=None, answer="y", extra_args=None):
         def fake_getpass(prompt=""):
             if "Confirm" in prompt:
                 return confirm if confirm is not None else password
@@ -58,8 +58,11 @@ def cli(monkeypatch):
         monkeypatch.setattr("getpass.getpass", fake_getpass)
         monkeypatch.setattr("builtins.input", lambda prompt="": answer)
         out, err = io.StringIO(), io.StringIO()
+        argv = [mode, str(target)]
+        if extra_args:
+            argv.extend(extra_args)
         with redirect_stdout(out), redirect_stderr(err):
-            rc = fenc.main([mode, str(target)])
+            rc = fenc.main(argv)
         return rc, out.getvalue(), err.getvalue()
 
     return _cli
