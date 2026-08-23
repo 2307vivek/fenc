@@ -194,7 +194,7 @@ class TestDecryptFile:
         def fail_verify(*args, **kwargs):
             raise ValueError("forced verification failure")
 
-        monkeypatch.setattr(fenc, "verify_roundtrip", fail_verify)
+        monkeypatch.setattr(fenc.crypto, "verify_roundtrip", fail_verify)
         with pytest.raises(ValueError):
             fenc.encrypt_file(src, b"pw")
         leftovers = [p for p in tmp_path.iterdir() if p.suffix == fenc.TMP_SUFFIX]
@@ -273,7 +273,7 @@ class TestCollectFiles:
     def test_skips_script_itself_in_encrypt_mode(self, tmp_path, monkeypatch):
         fake_self = tmp_path / "fenc.py"
         fake_self.write_bytes(b"#!/usr/bin/env python3")
-        monkeypatch.setattr(fenc, "__file__", str(fake_self))
+        monkeypatch.setattr(fenc.cli, "__file__", str(fake_self))
         candidates, _ = fenc.collect_files(tmp_path, "encrypt")
         assert candidates == []
 
@@ -347,7 +347,7 @@ class TestExceptionHandling:
         def raise_interrupt(*args, **kwargs):
             raise KeyboardInterrupt()
 
-        monkeypatch.setattr(fenc, "encrypt_file", raise_interrupt)
+        monkeypatch.setattr(fenc.cli, "encrypt_file", raise_interrupt)
 
         with pytest.raises(KeyboardInterrupt):
             fenc.run("encrypt", src)
@@ -361,7 +361,7 @@ class TestExceptionHandling:
         def raise_oserror(*args, **kwargs):
             raise OSError("disk full")
 
-        monkeypatch.setattr(fenc, "encrypt_file", raise_oserror)
+        monkeypatch.setattr(fenc.cli, "encrypt_file", raise_oserror)
 
         rc = fenc.run("encrypt", src, show_progress=False)
         assert rc == fenc.EXIT_FAILURES
@@ -399,8 +399,8 @@ class TestProgressTracker:
         f2.write_bytes(b"y" * 200)
 
         fake_stderr = io.StringIO()
-        monkeypatch.setattr(fenc.sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(fenc.sys, "stderr", fake_stderr)
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+        monkeypatch.setattr(sys, "stderr", fake_stderr)
 
         tracker = fenc.ProgressTracker([f1, f2], tmp_path, "encrypt", show=True, quiet=False)
         tracker.last_update = 0
@@ -427,8 +427,8 @@ class TestProgressTracker:
         f2.write_bytes(b"y" * 200)
 
         fake_stderr = io.StringIO()
-        monkeypatch.setattr(fenc.sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(fenc.sys, "stderr", fake_stderr)
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+        monkeypatch.setattr(sys, "stderr", fake_stderr)
 
         tracker = fenc.ProgressTracker([f1, f2], tmp_path, "encrypt", show=True, quiet=False)
         tracker.last_update = 0
@@ -450,10 +450,10 @@ class TestProgressTracker:
         f1 = tmp_path / "a.txt"
         f1.write_bytes(b"x" * 100)
 
-        monkeypatch.setattr(fenc.sys.stderr, "isatty", lambda: False)
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: False)
 
         fake_stderr = io.StringIO()
-        monkeypatch.setattr(fenc.sys, "stderr", fake_stderr)
+        monkeypatch.setattr(sys, "stderr", fake_stderr)
 
         tracker = fenc.ProgressTracker([f1], tmp_path, "encrypt", show=True, quiet=False)
         tracker.start_file(f1)
@@ -469,8 +469,8 @@ class TestProgressTracker:
         f1.write_bytes(b"x" * 100)
 
         fake_stderr = io.StringIO()
-        monkeypatch.setattr(fenc.sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(fenc.sys, "stderr", fake_stderr)
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+        monkeypatch.setattr(sys, "stderr", fake_stderr)
 
         tracker = fenc.ProgressTracker([f1], tmp_path, "encrypt", show=True, quiet=True)
         tracker.start_file(f1)
@@ -483,8 +483,8 @@ class TestProgressTracker:
     def test_tracker_handles_empty_file_list(self, tmp_path, monkeypatch):
         import io
         fake_stderr = io.StringIO()
-        monkeypatch.setattr(fenc.sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(fenc.sys, "stderr", fake_stderr)
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+        monkeypatch.setattr(sys, "stderr", fake_stderr)
 
         tracker = fenc.ProgressTracker([], tmp_path, "encrypt", show=True, quiet=False)
         tracker.close()
@@ -502,8 +502,8 @@ class TestProgressTracker:
         monkeypatch.setattr(time, "time", lambda: next(times))
 
         fake_stderr = io.StringIO()
-        monkeypatch.setattr(fenc.sys.stderr, "isatty", lambda: True)
-        monkeypatch.setattr(fenc.sys, "stderr", fake_stderr)
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+        monkeypatch.setattr(sys, "stderr", fake_stderr)
 
         tracker = fenc.ProgressTracker([f1], tmp_path, "encrypt", show=True, quiet=False)
         tracker.last_update = 0

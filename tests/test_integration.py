@@ -231,9 +231,10 @@ class TestCliValidation:
 
     def test_help_smoke_test_via_subprocess(self):
         result = subprocess.run(
-            [sys.executable, str(PROJECT_ROOT / "fenc.py"), "--help"],
+            [sys.executable, "-m", "fenc", "--help"],
             capture_output=True,
             text=True,
+            cwd=PROJECT_ROOT,
         )
         assert result.returncode == 0
         assert "encrypt" in result.stdout
