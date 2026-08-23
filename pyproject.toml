@@ -21,6 +21,7 @@ classifiers = [
 ]
 dependencies = [
     "cryptography>=41",
+    "tqdm>=4.66",
 ]
 
 [project.scripts]
