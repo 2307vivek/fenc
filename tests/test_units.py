@@ -1,5 +1,6 @@
 import getpass
 import os
+import stat
 from unittest import mock
 
 import pytest
@@ -184,6 +185,35 @@ class TestDecryptFile:
         with pytest.raises(ValueError):
             fenc.decrypt_file(bare, b"pw")
 
+    def test_temp_file_cleaned_up_on_verify_failure(self, tmp_path, monkeypatch):
+        src = tmp_path / "a.txt"
+        src.write_bytes(b"data")
+        original_verify = fenc.verify_roundtrip
+
+        def fail_verify(*args, **kwargs):
+            raise ValueError("forced verification failure")
+
+        monkeypatch.setattr(fenc, "verify_roundtrip", fail_verify)
+        with pytest.raises(ValueError):
+            fenc.encrypt_file(src, b"pw")
+        leftovers = [p for p in tmp_path.iterdir() if p.suffix == fenc.TMP_SUFFIX]
+        assert leftovers == []
+        assert src.exists()
+
+    def test_temp_file_cleaned_up_on_decrypt_exception(self, tmp_path, monkeypatch):
+        target, _ = self.encrypt_helper(tmp_path)
+        original_replace = os.replace
+
+        def fail_replace(*args, **kwargs):
+            raise OSError("forced replace failure")
+
+        monkeypatch.setattr(os, "replace", fail_replace)
+        with pytest.raises(OSError):
+            fenc.decrypt_file(target, b"pw")
+        leftovers = [p for p in tmp_path.iterdir() if p.suffix == fenc.TMP_SUFFIX]
+        assert leftovers == []
+        assert target.exists()
+
     def test_refuses_overwrite_existing_plaintext(self, tmp_path):
         target, _ = self.encrypt_helper(tmp_path)
         plain = tmp_path / "a.txt"
@@ -192,6 +222,24 @@ class TestDecryptFile:
             fenc.decrypt_file(target, b"pw")
         assert plain.read_bytes() == b"precious plaintext"
         assert target.exists()
+
+
+class TestPermissionPreservation:
+    def test_encrypt_preserves_file_mode(self, tmp_path):
+        src = tmp_path / "secret.txt"
+        src.write_bytes(b"sensitive")
+        src.chmod(0o600)
+        target = fenc.encrypt_file(src, b"pw")
+        restored = fenc.decrypt_file(target, b"pw")
+        assert stat.S_IMODE(restored.stat().st_mode) == 0o600
+
+    def test_encrypt_preserves_executable_bit(self, tmp_path):
+        src = tmp_path / "script.sh"
+        src.write_bytes(b"#!/bin/sh\necho hi")
+        src.chmod(0o755)
+        target = fenc.encrypt_file(src, b"pw")
+        restored = fenc.decrypt_file(target, b"pw")
+        assert stat.S_IMODE(restored.stat().st_mode) == 0o755
 
 
 class TestCollectFiles:
@@ -237,6 +285,26 @@ class TestCollectFiles:
         candidates, _ = fenc.collect_files(tmp_path, "encrypt")
         assert all(p.is_file() for p in candidates)
 
+    def test_skips_symlinks_in_encrypt_mode(self, tmp_path):
+        real_file = tmp_path / "real.txt"
+        real_file.write_bytes(b"real content")
+        link = tmp_path / "link.txt"
+        link.symlink_to(real_file)
+        candidates, _ = fenc.collect_files(tmp_path, "encrypt")
+        # symlink should be skipped, but target file should be collected
+        assert len(candidates) == 1
+        assert candidates[0].name == "real.txt"
+
+    def test_skips_symlinks_in_decrypt_mode(self, tmp_path):
+        real_enc = tmp_path / "real.txt.enc"
+        real_enc.write_bytes(b"ciphertext")
+        link = tmp_path / "link.txt.enc"
+        link.symlink_to(real_enc)
+        candidates, _ = fenc.collect_files(tmp_path, "decrypt")
+        # symlink should be skipped, but target .enc file should be collected
+        assert len(candidates) == 1
+        assert candidates[0].name == "real.txt.enc"
+
 
 class TestPromptPassword:
     def test_returns_encoded_password(self, monkeypatch):
@@ -266,6 +334,39 @@ class TestPromptPassword:
         ) as gp:
             assert fenc.prompt_password(confirm_needed=False) == b"once"
         assert gp.call_count == 1
+
+
+class TestExceptionHandling:
+    def test_keyboard_interrupt_propagates_from_run(self, tmp_path, monkeypatch):
+        src = tmp_path / "a.txt"
+        src.write_bytes(b"data")
+        monkeypatch.setattr("getpass.getpass", lambda prompt="": "pw")
+        monkeypatch.setattr("builtins.input", lambda prompt="": "y")
+
+        def raise_interrupt(*args, **kwargs):
+            raise KeyboardInterrupt()
+
+        monkeypatch.setattr(fenc, "encrypt_file", raise_interrupt)
+
+        with pytest.raises(KeyboardInterrupt):
+            fenc.run("encrypt", src)
+
+    def test_oserror_caught_and_logged(self, tmp_path, monkeypatch, capsys):
+        src = tmp_path / "a.txt"
+        src.write_bytes(b"data")
+        monkeypatch.setattr("getpass.getpass", lambda prompt="": "pw")
+        monkeypatch.setattr("builtins.input", lambda prompt="": "y")
+
+        def raise_oserror(*args, **kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(fenc, "encrypt_file", raise_oserror)
+
+        rc = fenc.run("encrypt", src)
+        assert rc == fenc.EXIT_FAILURES
+        err = capsys.readouterr().err
+        assert "FAILED" in err
+        assert "disk full" in err
 
 
 class TestConfirmAction:
